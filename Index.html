@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generátor čísel</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Segoe UI, Arial, sans-serif;
+}
+
+body{
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    background: radial-gradient(circle at top, #1e1b4b, #4f46e5);
+}
+
+.karta{
+    background: rgba(255,255,255,0.96);
+    width:92%;
+    max-width:520px;
+    border-radius:22px;
+    padding:30px;
+    text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,0.3);
+}
+
+h1{
+    font-size:22px;
+    color:#1f2937;
+    margin-bottom:20px;
+}
+
+/* NUMBER */
+#cislo{
+    width:170px;
+    height:170px;
+    margin:20px auto;
+    border-radius:50%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:64px;
+    font-weight:700;
+    color:white;
+    background: linear-gradient(135deg,#4338ca,#7c3aed);
+    box-shadow:0 10px 30px rgba(79,70,229,0.5);
+}
+
+#info{
+    font-size:15px;
+    color:#6b7280;
+    margin-bottom:20px;
+}
+
+/* BUTTONS */
+button{
+    border:none;
+    border-radius:12px;
+    padding:12px 16px;
+    font-size:15px;
+    font-weight:600;
+    cursor:pointer;
+    transition:0.2s;
+    margin:6px;
+}
+
+button:hover{
+    transform:translateY(-2px);
+}
+
+.menu-btn{
+    width:100%;
+    background:#4f46e5;
+    color:white;
+}
+
+.primary{background:#4f46e5;color:white;}
+.success{background:#16a34a;color:white;}
+.back{background:#374151;color:white;}
+
+/* PANELS */
+.panel{display:none;}
+.show{display:block;}
+
+/* SETTINGS */
+.settings-box{
+    text-align:left;
+    background:#f3f4f6;
+    padding:12px;
+    margin:10px 0;
+    border-radius:12px;
+}
+
+/* SLIDER */
+input[type="range"]{
+    width:100%;
+    margin-top:10px;
+}
+
+/* END */
+.konec{
+    font-size:40px !important;
+    background:none !important;
+    color:#dc2626 !important;
+}
+</style>
+</head>
+
+<body>
+
+<div class="karta">
+
+<!-- MENU -->
+<div id="menu" class="panel show">
+    <h1>📊 Generátor čísel</h1>
+
+    <button class="menu-btn" onclick="spustitRucne()">🎮 Ruční režim</button>
+    <button class="menu-btn" onclick="spustitAuto()">⏱️ Automatický režim</button>
+    <button class="menu-btn" onclick="otevriNastaveni()">⚙️ Nastavení</button>
+</div>
+
+<!-- SETTINGS -->
+<div id="nastaveni" class="panel">
+    <h1>⚙ Nastavení</h1>
+
+    <div class="settings-box">
+        <label>
+            <input type="checkbox" id="vibrace" checked>
+            📳 Vibrace
+        </label>
+    </div>
+
+    <div class="settings-box">
+        <label>
+            <input type="checkbox" id="zvuk" checked>
+            🔊 Zvuk
+        </label>
+    </div>
+
+    <div class="settings-box">
+        🔊 Typ zvuku:
+        <select id="soundType">
+            <option value="click">Click</option>
+            <option value="beep">Beep</option>
+            <option value="soft">Soft</option>
+        </select>
+    </div>
+
+    <!-- 🔥 SLIDER (VRÁCENÝ) -->
+    <div class="settings-box">
+        ⏱ Interval: <span id="intervalText">2.5</span>s
+
+        <input
+            type="range"
+            id="intervalSlider"
+            min="500"
+            max="5000"
+            step="100"
+            value="2500"
+        >
+    </div>
+
+    <button class="primary" onclick="ulozNastaveni()">Uložit</button>
+    <button class="back" onclick="backToMenu()">Zpět</button>
+</div>
+
+<!-- GAME -->
+<div id="hra" class="panel">
+    <h1>🎲 Číselná sekvence</h1>
+
+    <div id="cislo">?</div>
+    <div id="info">0 / 25</div>
+
+    <button class="back" onclick="backToMenu()">Menu</button>
+
+    <button id="tlacitko" class="primary" onclick="dalsiCislo()">
+        Další číslo
+    </button>
+
+    <button class="success" onclick="novaHra()">Reset</button>
+</div>
+
+</div>
+
+<script>
+
+let cisla=[], pozice=0;
+
+let auto=false;
+let intervalId=null;
+
+let vibrace=true;
+let zvuk=true;
+let soundType="click";
+let interval=2500;
+
+let audioCtx=null;
+
+/* AUDIO FIX */
+function getAudio(){
+    if(!audioCtx){
+        audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    }
+    if(audioCtx.state==="suspended"){
+        audioCtx.resume();
+    }
+    return audioCtx;
+}
+
+/* SOUND */
+function playSound(){
+    if(!zvuk) return;
+
+    let ctx=getAudio();
+    let osc=ctx.createOscillator();
+    let gain=ctx.createGain();
+
+    let freq=600;
+    if(soundType==="beep") freq=900;
+    if(soundType==="soft") freq=350;
+
+    osc.frequency.value=freq;
+    osc.type="sine";
+
+    gain.gain.value=0.05;
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+    osc.stop(ctx.currentTime+0.08);
+}
+
+/* NAV */
+function show(panel){
+    document.querySelectorAll(".panel").forEach(p=>p.classList.remove("show"));
+    document.getElementById(panel).classList.add("show");
+}
+
+/* GENERATE */
+function shuffle(a){
+    for(let i=a.length-1;i>0;i--){
+        let j=Math.random()*(i+1)|0;
+        [a[i],a[j]]=[a[j],a[i]];
+    }
+}
+
+function prepare(){
+    cisla=[];
+    for(let i=1;i<=13;i++) cisla.push(i);
+
+    while(cisla.length<25){
+        cisla.push((Math.random()*13|0)+1);
+    }
+
+    shuffle(cisla);
+    pozice=0;
+
+    document.getElementById("cislo").textContent="?";
+    document.getElementById("info").textContent="0 / 25";
+}
+
+/* NEXT */
+function dalsiCislo(){
+
+    let c=document.getElementById("cislo");
+
+    if(pozice<25){
+
+        c.textContent=cisla[pozice];
+
+        playSound();
+
+        if(vibrace && navigator.vibrate){
+            navigator.vibrate(60);
+        }
+
+        pozice++;
+
+        document.getElementById("info").textContent=
+            `${pozice} / 25`;
+
+    }else{
+        c.textContent="KONEC";
+
+        if(intervalId) clearInterval(intervalId);
+    }
+}
+
+/* MODES */
+function spustitRucne(){
+    auto=false;
+    show("hra");
+    prepare();
+
+    document.getElementById("tlacitko").style.display="inline-block";
+}
+
+function spustitAuto(){
+    auto=true;
+    show("hra");
+    prepare();
+
+    document.getElementById("tlacitko").style.display="none";
+
+    intervalId=setInterval(dalsiCislo, interval);
+}
+
+/* NAV */
+function backToMenu(){
+    if(intervalId) clearInterval(intervalId);
+    show("menu");
+}
+
+function otevriNastaveni(){
+    show("nastaveni");
+}
+
+/* SETTINGS */
+function ulozNastaveni(){
+
+    vibrace=document.getElementById("vibrace").checked;
+    zvuk=document.getElementById("zvuk").checked;
+    soundType=document.getElementById("soundType").value;
+
+    interval=parseInt(document.getElementById("intervalSlider").value);
+}
+
+/* SLIDER LIVE */
+const slider=document.getElementById("intervalSlider");
+const text=document.getElementById("intervalText");
+
+slider.addEventListener("input",()=>{
+    text.textContent=(slider.value/1000).toFixed(1);
+});
+
+/* RESET */
+function novaHra(){
+    prepare();
+}
+
+</script>
+
+</body>
+</html>
